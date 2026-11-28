@@ -23,6 +23,7 @@ import AlertasRede from './pages/admin/AlertasRede';
 import UsuariosRede from './pages/admin/UsuariosRede';
 import EscolasRede from './pages/admin/EscolasRede';
 import ContasRede from './pages/admin/ContasRede';
+import EditarUsuarioRede from './pages/admin/EditarUsuarioRede';
 import PainelProfessor from './pages/professor/PainelProfessor';
 
 import RotaProtegida from './components/RotaProtegida';
@@ -141,6 +142,7 @@ export default function App() {
         <Route path="escolas" element={<EscolasRede />} />
         <Route path="escolas/:escolaId" element={<EscolasRede />} />
         <Route path="usuarios" element={<UsuariosRede />} />
+        <Route path="usuarios/:id/editar" element={<EditarUsuarioRede />} />
         <Route path="contas" element={<ContasRede />} />
       </Route>
 

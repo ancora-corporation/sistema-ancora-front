@@ -1,0 +1,25 @@
+{
+  "model": "attendance-risk",
+  "version": "0.1.0-synthetic",
+  "features": [
+    "absence_rate",
+    "average_grade_scaled"
+  ],
+  "means": [
+    0.22994092355117787,
+    0.597178125
+  ],
+  "scales": [
+    0.12065652713495846,
+    0.1604855767812725
+  ],
+  "weights": [
+    -0.7166056043340367,
+    0.8591890698382451,
+    -0.45451171082015424
+  ],
+  "thresholds": {
+    "low_max": 0.35,
+    "medium_max": 0.7
+  }
+}

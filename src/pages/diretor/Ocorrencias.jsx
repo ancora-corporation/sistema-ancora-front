@@ -7,37 +7,15 @@ import { useApiResource } from '../../services/useApiResource';
 export default function Ocorrencias() {
   const { data: alertas, loading, error, refresh } = useApiResource('/alerts', 'alertas');
   const [mensagem, setMensagem] = useState('');
-  // Dados ilustrativos para desenvolver a interface.
-  // Futuramente, as ocorrências serão carregadas pela API.
-  const ocorrenciasDemo = [
-    {
-      id: 1,
-      titulo: 'Ocorrência de exemplo 01',
-      descricao: 'Alerta relacionado à frequência escolar.',
-      status: 'Em andamento',
-    },
-    {
-      id: 2,
-      titulo: 'Ocorrência de exemplo 02',
-      descricao: 'Alerta pendente de acompanhamento.',
-      status: 'Em atraso',
-    },
-    {
-      id: 3,
-      titulo: 'Ocorrência de exemplo 03',
-      descricao: 'Acompanhamento finalizado.',
-      status: 'Concluída',
-    },
-  ];
   const apiPronta = !loading && !error;
-  const ocorrencias = apiPronta ? alertas.map((alerta) => ({
+  const ocorrencias = alertas.map((alerta) => ({
     id: alerta.id,
     studentId: alerta.student_id,
     alertId: alerta.id,
     titulo: `${alerta.student_name} · ${({ attendance: 'Frequência', grade: 'Notas', combined: 'Acompanhamento', manual: 'Manual' })[alerta.kind]}`,
     descricao: alerta.intervention_description ? `Último acompanhamento: ${alerta.intervention_description}` : alerta.summary,
     status: ({ new: 'Em andamento', in_progress: 'Em andamento', overdue: 'Em atraso', resolved: 'Concluída' })[alerta.status],
-  })) : ocorrenciasDemo;
+  }));
 
   // Controla a abertura do formulário e a ocorrência selecionada.
   const [ocorrenciaSelecionada, setOcorrenciaSelecionada] =
@@ -178,7 +156,7 @@ export default function Ocorrencias() {
                 </p>
 
                 <p className="text-secondary small mb-0 mt-2">
-                  Dados ilustrativos do protótipo
+                  {loading ? 'Carregando dados...' : error ? 'Dados indisponíveis' : 'Indicador dos alertas da escola'}
                 </p>
               </div>
             </article>
@@ -197,7 +175,7 @@ export default function Ocorrencias() {
           </h2>
 
           <p className="text-secondary small">
-            Os registros apresentados abaixo são apenas exemplos.
+            Alertas e acompanhamentos registrados na escola.
           </p>
 
           <div className="table-responsive">
@@ -232,7 +210,13 @@ export default function Ocorrencias() {
               </thead>
 
               <tbody>
-                {ocorrencias.map((ocorrencia) => (
+                {ocorrencias.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="text-center text-secondary py-4">
+                      {loading ? 'Carregando ocorrências...' : error ? 'Não foi possível carregar as ocorrências.' : 'Nenhuma ocorrência registrada.'}
+                    </td>
+                  </tr>
+                ) : ocorrencias.map((ocorrencia) => (
                   <tr key={ocorrencia.id}>
                     <td
                       className="fw-semibold"

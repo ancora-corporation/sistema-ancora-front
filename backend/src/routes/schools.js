@@ -40,20 +40,24 @@ router.post('/', allowRoles('admin'), validate(createSchema), async (req, res) =
   }
 });
 
-const assignDirectorSchema = z.object({ body: z.object({ directorId: z.uuid().nullable() }) });
+const assignDirectorSchema = z.object({
+  params: z.object({ id: z.uuid() }),
+  body: z.object({ directorId: z.uuid().nullable() }),
+});
 router.patch('/:id/diretor', allowRoles('admin'), validate(assignDirectorSchema), async (req, res) => {
+  const { id } = req.validated.params;
   const { directorId } = req.validated.body;
   if (directorId) {
     const { rowCount } = await pool.query(
       `SELECT 1 FROM DIRETOR d JOIN USUARIO u ON u.id = d.id_usuario
-       WHERE d.id_usuario = $1 AND d.id_escola = $2 AND u.status_usuario`, [directorId, req.params.id],
+       WHERE d.id_usuario = $1 AND d.id_escola = $2 AND u.status_usuario`, [directorId, id],
     );
     if (!rowCount) return res.status(400).json({ error: 'Selecione um diretor ativo vinculado a esta escola.' });
   }
   const { rows: [school] } = await pool.query(
     `UPDATE ESCOLA SET diretor_responsavel_id = $2, atualizacao = NOW()
      WHERE id = $1
-     RETURNING id, diretor_responsavel_id AS director_id`, [req.params.id, directorId],
+     RETURNING id, diretor_responsavel_id AS director_id`, [id, directorId],
   );
   if (!school) return res.status(404).json({ error: 'Escola não encontrada.' });
   res.json({ escola: school });

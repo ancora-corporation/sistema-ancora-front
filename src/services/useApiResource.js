@@ -15,6 +15,7 @@ export function useApiResource(path, key, fallback = EMPTY) {
       setData(response?.[key] || fallback);
       setError('');
     } catch (requestError) {
+      setData(fallback);
       setError(requestError.message);
     } finally {
       setLoading(false);
@@ -29,7 +30,11 @@ export function useApiResource(path, key, fallback = EMPTY) {
         setData(response?.[key] || fallback);
         setError('');
       })
-      .catch((requestError) => { if (active) setError(requestError.message); })
+      .catch((requestError) => {
+        if (!active) return;
+        setData(fallback);
+        setError(requestError.message);
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [fallback, key, path]);

@@ -4,75 +4,35 @@ import { Link } from 'react-router-dom';
 import { Auth } from '../../services/auth';
 import { apiRequest } from '../../services/api';
 import { useApiResource } from '../../services/useApiResource';
+import { exibirTurno } from '../../services/formatters';
+
+const bairrosRecifeExemplo = ['Água Fria', 'Afogados', 'Bairro do Recife', 'Boa Viagem', 'Boa Vista', 'Casa Amarela', 'Ibura', 'Pina', 'Santo Amaro', 'Várzea'];
 
 function Alunos() {
   const usuario = Auth.usuarioAtual();
   const caminhoPainel = usuario?.nivel === 2 ? '/painel-escola' : '/painel-alunos';
   const { data: registros, loading, error, refresh } = useApiResource('/students', 'alunos');
   const [cadastroAberto, setCadastroAberto] = useState(false);
-  const [novoAluno, setNovoAluno] = useState({ name: '', birthDate: '' });
+  const [novoAluno, setNovoAluno] = useState({ name: '', birthDate: '', district: '', familyIncome: '' });
   const [erroCadastro, setErroCadastro] = useState('');
   const [mensagemCadastro, setMensagemCadastro] = useState('');
-  // Dados fictícios para visualizar a tabela durante o protótipo.
-  // Eles deverão ser substituídos pelos dados reais quando houver integração.
-  const alunosDemo = [
-    {
-      id: 1,
-      nome: "Aluno Exemplo A",
-      matricula: "EXEMPLO-001",
-      ano: "1º ano",
-      turma: "A",
-      turno: "Manhã",
-      alerta: "Não definido",
-    },
-    {
-      id: 2,
-      nome: "Aluno Exemplo B",
-      matricula: "EXEMPLO-002",
-      ano: "2º ano",
-      turma: "B",
-      turno: "Tarde",
-      alerta: "Não definido",
-    },
-    {
-      id: 3,
-      nome: "Aluno Exemplo C",
-      matricula: "EXEMPLO-003",
-      ano: "3º ano",
-      turma: "A",
-      turno: "Manhã",
-      alerta: "Não definido",
-    },
-    {
-      id: 4,
-      nome: "Aluno Exemplo D",
-      matricula: "EXEMPLO-004",
-      ano: "1º ano",
-      turma: "B",
-      turno: "Noite",
-      alerta: "Não definido",
-    },
-    {
-      id: 5,
-      nome: "Aluno Exemplo E",
-      matricula: "EXEMPLO-005",
-      ano: "2º ano",
-      turma: "A",
-      turno: "Manhã",
-      alerta: "Não definido",
-    },
-  ];
-
-  const alunosApi = registros.map((aluno) => ({
+  const alunosApi = error ? [] : registros.map((aluno) => ({
     id: aluno.id,
     nome: aluno.name,
     matricula: String(aluno.enrollment ?? ''),
     ano: aluno.grade_levels,
     turma: aluno.class_names,
-    turno: (aluno.shifts || '').split(', ').map((turno) => ({ morning: 'Manhã', afternoon: 'Tarde', evening: 'Noite' })[turno] || turno).join(', '),
+    turno: (aluno.shifts || '').split(', ').map(exibirTurno).join(', '),
     alerta: ({ high: 'Alto', medium: 'Médio', low: 'Baixo' })[aluno.latest_risk_level] || 'Não definido',
   }));
-  const alunosExemplo = error ? alunosDemo : alunosApi;
+  const obterOpcoes = (valores) => [...new Set(valores.flatMap((valor) => (valor || '').split(', ').filter(Boolean)))]
+    .filter((valor) => valor !== '—')
+    .sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const opcoesAno = obterOpcoes(alunosApi.map((aluno) => aluno.ano));
+  const opcoesTurma = obterOpcoes(alunosApi.map((aluno) => aluno.turma));
+  const opcoesTurno = obterOpcoes(alunosApi.map((aluno) => aluno.turno));
+  const opcoesAlerta = [...new Set(alunosApi.map((aluno) => aluno.alerta))]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
   async function cadastrarAluno(event) {
     event.preventDefault();
@@ -81,9 +41,9 @@ function Alunos() {
     try {
       await apiRequest('/students', {
         method: 'POST',
-        body: JSON.stringify({ name: novoAluno.name.trim(), birthDate: novoAluno.birthDate || undefined }),
+        body: JSON.stringify({ name: novoAluno.name.trim(), birthDate: novoAluno.birthDate || undefined, district: novoAluno.district.trim(), familyIncome: Number(novoAluno.familyIncome) }),
       });
-      setNovoAluno({ name: '', birthDate: '' });
+      setNovoAluno({ name: '', birthDate: '', district: '', familyIncome: '' });
       setCadastroAberto(false);
       setMensagemCadastro('Aluno cadastrado com sucesso. A matrícula foi gerada automaticamente.');
       await refresh();
@@ -100,7 +60,7 @@ function Alunos() {
   const [alertaSelecionado, setAlertaSelecionado] = useState("");
 
   // Filtra a lista de acordo com a pesquisa e os filtros escolhidos.
-  const alunosFiltrados = alunosExemplo.filter((aluno) => {
+  const alunosFiltrados = alunosApi.filter((aluno) => {
     const termo = pesquisa.toLowerCase().trim();
 
     const correspondePesquisa =
@@ -108,13 +68,13 @@ function Alunos() {
       String(aluno.matricula).toLowerCase().includes(termo);
 
     const correspondeAno =
-      anoSelecionado === "" || aluno.ano === anoSelecionado;
+      anoSelecionado === "" || (aluno.ano || '').split(', ').includes(anoSelecionado);
 
     const correspondeTurma =
-      turmaSelecionada === "" || aluno.turma === turmaSelecionada;
+      turmaSelecionada === "" || (aluno.turma || '').split(', ').includes(turmaSelecionada);
 
     const correspondeTurno =
-      turnoSelecionado === "" || aluno.turno === turnoSelecionado;
+      turnoSelecionado === "" || (aluno.turno || '').split(', ').includes(turnoSelecionado);
 
     const correspondeAlerta =
       alertaSelecionado === "" || aluno.alerta === alertaSelecionado;
@@ -170,19 +130,29 @@ function Alunos() {
                 <label htmlFor="nome-novo-aluno" className="form-label">Nome do aluno</label>
                 <input id="nome-novo-aluno" className="form-control" value={novoAluno.name} onChange={(event) => setNovoAluno({ ...novoAluno, name: event.target.value })} minLength={2} maxLength={160} required />
               </div>
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-md-5">
                 <label htmlFor="nascimento-novo-aluno" className="form-label">Data de nascimento</label>
                 <input id="nascimento-novo-aluno" type="date" className="form-control" value={novoAluno.birthDate} onChange={(event) => setNovoAluno({ ...novoAluno, birthDate: event.target.value })} />
               </div>
-              <div className="col-12 col-md-2 d-grid">
+              <div className="col-12 col-md-6">
+                <label htmlFor="bairro-novo-aluno" className="form-label">Bairro onde mora</label>
+                <input id="bairro-novo-aluno" className="form-control" list="bairros-recife-exemplo" placeholder="Ex.: Boa Viagem" value={novoAluno.district} onChange={(event) => setNovoAluno({ ...novoAluno, district: event.target.value })} minLength={2} maxLength={120} required />
+                <datalist id="bairros-recife-exemplo">{bairrosRecifeExemplo.map((bairro) => <option key={bairro} value={bairro} />)}</datalist>
+              </div>
+              <div className="col-12 col-md-6">
+                <label htmlFor="renda-familiar-novo-aluno" className="form-label">Renda familiar mensal (R$)</label>
+                <input id="renda-familiar-novo-aluno" type="number" className="form-control" value={novoAluno.familyIncome} onChange={(event) => setNovoAluno({ ...novoAluno, familyIncome: event.target.value })} min="0" max="99999999.99" step="0.01" required />
+              </div>
+              <div className="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <p className="form-text mb-0">Os bairros sugeridos são exemplos do Recife; o campo aceita outros bairros.</p>
                 <button type="submit" className="btn btn-primary">Salvar aluno</button>
               </div>
             </div>
-            <p className="form-text mb-0 mt-2">A matrícula será atribuída automaticamente pelo sistema.</p>
+            <p className="form-text mb-0 mt-2">A matrícula será atribuída automaticamente pelo sistema. A renda e o bairro ficam disponíveis apenas para perfis autorizados.</p>
           </form>
         </section>
       )}
-      {error && <div className="alert alert-warning">A API não respondeu. A lista abaixo é demonstrativa e não contém dados do banco. {error}</div>}
+      {error && <div className="alert alert-danger" role="alert">Não foi possível carregar os alunos da API. Confira a conexão e tente novamente. {error}</div>}
       {loading && <p className="text-secondary">Carregando alunos...</p>}
 
       {/* Área de pesquisa */}
@@ -214,9 +184,7 @@ function Alunos() {
                 onChange={(evento) => setAnoSelecionado(evento.target.value)}
               >
                 <option value="">Todos os anos</option>
-                <option value="1º ano">1º ano</option>
-                <option value="2º ano">2º ano</option>
-                <option value="3º ano">3º ano</option>
+                {opcoesAno.map((ano) => <option key={ano} value={ano}>{ano}</option>)}
               </select>
             </div>
 
@@ -231,9 +199,7 @@ function Alunos() {
                 onChange={(evento) => setTurnoSelecionado(evento.target.value)}
               >
                 <option value="">Todos os turnos</option>
-                <option value="Manhã">Manhã</option>
-                <option value="Tarde">Tarde</option>
-                <option value="Noite">Noite</option>
+                {opcoesTurno.map((turno) => <option key={turno} value={turno}>{turno}</option>)}
               </select>
             </div>
 
@@ -248,8 +214,7 @@ function Alunos() {
                 onChange={(evento) => setTurmaSelecionada(evento.target.value)}
               >
                 <option value="">Todas as turmas</option>
-                <option value="A">Turma A</option>
-                <option value="B">Turma B</option>
+                {opcoesTurma.map((turma) => <option key={turma} value={turma}>{turma}</option>)}
               </select>
             </div>
 
@@ -264,7 +229,7 @@ function Alunos() {
                 onChange={(evento) => setAlertaSelecionado(evento.target.value)}
               >
                 <option value="">Todos os níveis</option>
-                <option value="Não definido">Não definido</option>
+                {opcoesAlerta.map((alerta) => <option key={alerta} value={alerta}>{alerta}</option>)}
               </select>
             </div>
           </div>
@@ -318,17 +283,7 @@ function Alunos() {
                       <td>{aluno.turno}</td>
                       <td>{aluno.alerta}</td>
                       <td>
-                        {/* A navegação será conectada após verificarmos as rotas. */}
-                        
-            <button
-             type="button"
-             className="btn btn-sm btn-outline-primary"
-             onClick={() => {
-             window.location.href = `/alunos/${aluno.id}`;
-             }}
-            >
-            Detalhes
-            </button>
+                        <Link to={`/alunos/${aluno.id}`} className="btn btn-sm btn-outline-primary">Detalhes</Link>
 
                       </td>
                     </tr>
@@ -336,7 +291,7 @@ function Alunos() {
                 ) : (
                   <tr>
                     <td colSpan="7" className="text-center py-4 text-secondary">
-                      Nenhum aluno encontrado com os critérios informados.
+                      {loading ? 'Carregando alunos...' : error ? 'A lista não está disponível no momento.' : 'Nenhum aluno encontrado com os critérios informados.'}
                     </td>
                   </tr>
                 )}
@@ -344,10 +299,6 @@ function Alunos() {
             </table>
           </div>
 
-          <p className="text-secondary small mt-3 mb-0">
-            Protótipo: os registros acima são fictícios e não representam
-            alunos reais da escola.
-          </p>
         </div>
       </section>
     </main>

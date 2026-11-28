@@ -22,10 +22,10 @@ export default function AdminLayout() {
     return (
     <>
       <header className="bg-white shadow-sm">
-        <div className="container d-flex flex-wrap align-items-center justify-content-between gap-3 py-2">
-          <img src={logo} alt="Sistema Âncora" height={80} />
+        <div className="container admin-header-inner d-flex flex-wrap align-items-center justify-content-between gap-3 py-2">
+          <img src={logo} alt="Sistema Âncora" height={80} className="admin-header-logo" />
 
-          <nav className="nav nav-pills">
+          <nav className="nav nav-pills admin-navigation" aria-label="Navegação administrativa">
             {links.map((l) => (
               <NavLink
                 key={l.to}
@@ -38,7 +38,7 @@ export default function AdminLayout() {
             ))}
           </nav>
 
-          <div className="d-flex align-items-center gap-2">
+          <div className="d-flex align-items-center gap-2 admin-account-actions">
             <span className="small">{usuario?.nome}</span>
             <MinhaConta />
             <button className="btn btn-outline-primary btn-sm" onClick={sair}>

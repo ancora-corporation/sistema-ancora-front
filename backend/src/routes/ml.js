@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
-import { pool } from '../db/pool.js';
+import { inTransaction, pool } from '../db/pool.js';
 import { authenticate, allowRoles } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -16,6 +16,7 @@ router.post('/runs', validate(runSchema), async (req, res) => {
   const { schoolId, classId } = req.validated.body;
   const { rows: features } = await pool.query(
     `SELECT a.id AS student_id, a.escola_id AS school_id,
+       a.bairro_aluno AS district, a.renda_familiar::float8 AS family_income,
        frequencia.total_registros AS attendance_records, frequencia.faltas AS absences,
        frequencia.faltas_justificadas AS excused_absences, notas.media AS average_grade
      FROM ALUNO a
@@ -27,17 +28,21 @@ router.post('/runs', validate(runSchema), async (req, res) => {
        JOIN TURMA t ON t.id = at.turma_id AND t.status_turma
        JOIN CHAMADA c ON c.turma_id = t.id
        JOIN REGISTRO_CHAMADA rc ON rc.chamada_id = c.id AND rc.aluno_id = a.id
-       WHERE at.aluno_id = a.id AND ($2::uuid IS NULL OR t.id = $2)
+       WHERE at.aluno_id = a.id AND at.data_saida IS NULL AND t.escola_id = a.escola_id
+         AND ($2::uuid IS NULL OR t.id = $2)
      ) frequencia ON TRUE
      LEFT JOIN LATERAL (
        SELECT COALESCE(AVG(n.valor), 0)::numeric(4,2) AS media
-       FROM NOTA n JOIN TURMA t ON t.id = n.turma_id AND t.status_turma
+       FROM NOTA n
+       JOIN TURMA t ON t.id = n.turma_id AND t.status_turma AND t.escola_id = a.escola_id
+       JOIN ALUNO_TURMA at ON at.aluno_id = n.aluno_id AND at.turma_id = t.id AND at.data_saida IS NULL
        WHERE n.aluno_id = a.id AND ($2::uuid IS NULL OR t.id = $2)
      ) notas ON TRUE
      WHERE a.status_aluno AND ($1::uuid IS NULL OR a.escola_id = $1)
        AND ($2::uuid IS NULL OR EXISTS (
          SELECT 1 FROM ALUNO_TURMA at JOIN TURMA t ON t.id = at.turma_id
-         WHERE at.aluno_id = a.id AND t.id = $2 AND t.status_turma
+         WHERE at.aluno_id = a.id AND at.data_saida IS NULL
+           AND t.escola_id = a.escola_id AND t.id = $2 AND t.status_turma
        ))
      ORDER BY a.id LIMIT 5000`, [schoolId || null, classId || null],
   );
@@ -60,20 +65,30 @@ router.post('/runs', validate(runSchema), async (req, res) => {
     const parsed = predictionSchema.safeParse(await response.json());
     if (!parsed.success) throw Object.assign(new Error('Resposta do serviço de ML fora do contrato.'), { status: 502 });
     const allowedStudents = new Set(features.map((item) => item.student_id));
-    if (parsed.data.predictions.some((item) => !allowedStudents.has(item.studentId))) throw Object.assign(new Error('A resposta contém aluno fora do conjunto enviado.'), { status: 502 });
-    for (const prediction of parsed.data.predictions) {
-      await pool.query(
-        `INSERT INTO ALERTA (aluno_id, tipo, situacao, nivel_risco, pontuacao_risco, origem, versao_modelo, resumo, execucao_modelo_id)
-         VALUES ($1, 'combinado', 'novo', $2, $3, 'modelo_ml', $4, $5, $6)`,
-        [prediction.studentId, riskToDatabase[prediction.riskLevel], prediction.score, parsed.data.modelVersion || null, prediction.summary, run.id],
-      );
+    const predictionIds = parsed.data.predictions.map((item) => item.studentId);
+    if (predictionIds.length !== allowedStudents.size || predictionIds.some((id) => !allowedStudents.has(id)) || new Set(predictionIds).size !== allowedStudents.size) {
+      throw Object.assign(new Error('A resposta do modelo deve conter exatamente uma previsão para cada aluno enviado.'), { status: 502 });
     }
-    await pool.query(
-      `UPDATE EXECUCAO_MODELO SET situacao = 'concluida', versao_modelo = $2,
-       finalizada_em = NOW(), resumo_saida = $3::jsonb WHERE id = $1`,
-      [run.id, parsed.data.modelVersion || null, JSON.stringify({ predictions: parsed.data.predictions.length })],
-    );
-    res.status(201).json({ runId: run.id, modelVersion: parsed.data.modelVersion || null, predictions: parsed.data.predictions.length });
+    const modelVersion = parsed.data.modelVersion || null;
+    if (env.NODE_ENV === 'production' && modelVersion !== env.ML_MODEL_VERSION) {
+      throw Object.assign(new Error('A versão do modelo não corresponde à versão aprovada para produção.'), { status: 503 });
+    }
+    const alertPredictions = parsed.data.predictions.filter(({ riskLevel }) => riskLevel === 'high' || riskLevel === 'medium');
+    await inTransaction(async (client) => {
+      for (const prediction of alertPredictions) {
+        await client.query(
+          `INSERT INTO ALERTA (aluno_id, tipo, situacao, nivel_risco, pontuacao_risco, origem, versao_modelo, resumo, execucao_modelo_id)
+           VALUES ($1, 'combinado', 'novo', $2, $3, 'modelo_ml', $4, $5, $6)`,
+          [prediction.studentId, riskToDatabase[prediction.riskLevel], prediction.score, modelVersion, prediction.summary, run.id],
+        );
+      }
+      await client.query(
+        `UPDATE EXECUCAO_MODELO SET situacao = 'concluida', versao_modelo = $2,
+         finalizada_em = NOW(), resumo_saida = $3::jsonb WHERE id = $1`,
+        [run.id, modelVersion, JSON.stringify({ predictions: parsed.data.predictions.length, alertsCreated: alertPredictions.length })],
+      );
+    });
+    res.status(201).json({ runId: run.id, modelVersion, predictions: parsed.data.predictions.length, alertsCreated: alertPredictions.length });
   } catch (error) {
     await pool.query(`UPDATE EXECUCAO_MODELO SET situacao = 'falhou', finalizada_em = NOW(), mensagem_erro = $2 WHERE id = $1`, [run.id, error.message.slice(0, 500)]);
     throw error;

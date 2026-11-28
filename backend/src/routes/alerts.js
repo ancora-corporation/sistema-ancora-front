@@ -15,12 +15,16 @@ const statusToDatabase = {
   overdue: 'atrasado',
 };
 const riskToDatabase = { low: 'baixo', medium: 'medio', high: 'alto' };
+const alertQuerySchema = z.object({
+  query: z.object({
+    status: z.enum(['new', 'in_progress', 'resolved', 'overdue']).optional(),
+    risk: z.enum(['low', 'medium', 'high']).optional(),
+    studentId: z.uuid().optional(),
+  }),
+});
 
-router.get('/', async (req, res) => {
-  const { status, risk, studentId } = req.query;
-  if (studentId && !z.uuid().safeParse(studentId).success) {
-    return res.status(400).json({ error: 'studentId inválido.' });
-  }
+router.get('/', validate(alertQuerySchema), async (req, res) => {
+  const { status, risk, studentId } = req.validated.query;
 
   const { rows } = await pool.query(
     `SELECT a.id,
@@ -36,11 +40,12 @@ router.get('/', async (req, res) => {
          WHEN 'combinado' THEN 'combined'
          ELSE a.tipo
        END AS kind,
-       CASE a.situacao
-         WHEN 'novo' THEN 'new'
-         WHEN 'em_acompanhamento' THEN 'in_progress'
-         WHEN 'resolvido' THEN 'resolved'
-         WHEN 'atrasado' THEN 'overdue'
+       CASE
+         WHEN a.situacao IN ('novo', 'em_acompanhamento') AND a.prazo < CURRENT_DATE THEN 'overdue'
+         WHEN a.situacao = 'novo' THEN 'new'
+         WHEN a.situacao = 'em_acompanhamento' THEN 'in_progress'
+         WHEN a.situacao = 'resolvido' THEN 'resolved'
+         WHEN a.situacao = 'atrasado' THEN 'overdue'
        END AS status,
        CASE a.nivel_risco
          WHEN 'baixo' THEN 'low'
@@ -48,7 +53,7 @@ router.get('/', async (req, res) => {
          WHEN 'alto' THEN 'high'
        END AS risk_level,
        a.pontuacao_risco AS risk_score,
-       CASE a.origem WHEN 'modelo_ml' THEN 'ml' ELSE a.origem END AS source,
+       CASE a.origem WHEN 'modelo_ml' THEN 'ml' WHEN 'regra_sistema' THEN 'system' ELSE a.origem END AS source,
        a.versao_modelo AS model_version,
        a.resumo AS summary,
        a.prazo AS due_at,
@@ -87,7 +92,10 @@ router.get('/', async (req, res) => {
          JOIN LOTACAO l ON l.id_turma = t.id
          WHERE at.aluno_id = al.id AND at.data_saida IS NULL AND t.status_turma AND l.id_professor = $3 AND l.ativa AND l.ano_letivo = t.ano_letivo
        ))
-       AND ($4::text IS NULL OR a.situacao = $4)
+       AND ($4::text IS NULL OR CASE
+         WHEN a.situacao IN ('novo', 'em_acompanhamento') AND a.prazo < CURRENT_DATE THEN 'atrasado'
+         ELSE a.situacao
+       END = $4)
        AND ($5::text IS NULL OR a.nivel_risco = $5)
        AND ($6::uuid IS NULL OR a.aluno_id = $6)
      ORDER BY a.registro DESC
@@ -106,6 +114,7 @@ router.get('/', async (req, res) => {
 });
 
 const statusSchema = z.object({
+  params: z.object({ id: z.uuid() }),
   body: z.object({ status: z.enum(['new', 'in_progress', 'resolved', 'overdue']) }),
 });
 
@@ -130,7 +139,7 @@ router.patch(
          END AS status,
          a.atualizacao AS updated_at`,
       [
-        req.params.id,
+        req.validated.params.id,
         statusToDatabase[req.validated.body.status],
         req.user.role,
         req.user.schoolId,
