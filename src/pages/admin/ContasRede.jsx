@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { apiRequest } from '../../services/api';
 import { useApiResource } from '../../services/useApiResource';
+import { Auth } from '../../services/auth';
 
 const PERFIL = { social: 'Assistência social', director: 'Direção', admin: 'Administrador', teacher: 'Professor' };
 const formularioVazio = { nome: '', email: '', senha: '', role: 'teacher', escolaId: '', lotacoes: [{ turmaId: '', disciplina: '' }] };
@@ -8,18 +9,20 @@ const formularioVazio = { nome: '', email: '', senha: '', role: 'teacher', escol
 export default function Contas() {
   const [consulta, setConsulta] = useState('');
   const { data: usuarios, loading, error, refresh } = useApiResource('/users', 'usuarios');
-  const { data: escolas } = useApiResource('/schools', 'escolas');
+  const { data: escolas, loading: carregandoEscolas, error: erroEscolas } = useApiResource('/schools', 'escolas');
   const { data: turmas, loading: carregandoTurmas, error: erroTurmas } = useApiResource('/classes', 'turmas');
   const [acaoErro, setAcaoErro] = useState('');
   const [mensagem, setMensagem] = useState('');
   const [criacaoAberta, setCriacaoAberta] = useState(false);
   const [novoUsuario, setNovoUsuario] = useState(formularioVazio);
+  const usuarioAtual = Auth.usuarioAtual();
   const visiveis = useMemo(() => usuarios.filter((usuario) => `${usuario.name} ${usuario.email} ${usuario.school_name || ''}`.toLocaleLowerCase('pt-BR').includes(consulta.toLocaleLowerCase('pt-BR'))), [consulta, usuarios]);
   const turmasDaEscola = turmas.filter((turma) => turma.school_id === novoUsuario.escolaId);
+  const administradoresAtivos = usuarios.filter((usuario) => usuario.role === 'admin' && usuario.is_active).length;
 
-  async function alternarConta(id) {
+  async function alternarConta(usuario) {
     try {
-      await apiRequest(`/users/${id}/status`, { method: 'PATCH' });
+      await apiRequest(`/users/${usuario.id}/status`, { method: 'PATCH', body: JSON.stringify({ active: !usuario.is_active }) });
       setAcaoErro('');
       setMensagem('');
       await refresh();
@@ -59,7 +62,7 @@ export default function Contas() {
       </button>
     </header>
 
-    {error && <div className="alert alert-danger">{error}</div>}
+    {(error || erroEscolas) && <div className="alert alert-danger" role="alert">{error || erroEscolas}</div>}
     {acaoErro && <div className="alert alert-danger" role="alert">{acaoErro}</div>}
     {mensagem && <div className="alert alert-success" role="status">{mensagem}</div>}
 
@@ -98,7 +101,7 @@ export default function Contas() {
             {novoUsuario.role !== 'admin' && (
               <div className="col-12 col-md-4">
                 <label className="form-label" htmlFor="nova-escola">Escola</label>
-                <select id="nova-escola" className="form-select" value={novoUsuario.escolaId} onChange={(event) => setNovoUsuario({ ...novoUsuario, escolaId: event.target.value, lotacoes: [{ turmaId: '', disciplina: '' }] })} required>
+                <select id="nova-escola" className="form-select" value={novoUsuario.escolaId} onChange={(event) => setNovoUsuario({ ...novoUsuario, escolaId: event.target.value, lotacoes: [{ turmaId: '', disciplina: '' }] })} required disabled={carregandoEscolas || Boolean(erroEscolas) || !escolas.length}>
                   <option value="">Selecione a escola</option>
                   {escolas.map((escola) => <option key={escola.id} value={escola.id}>{escola.name}</option>)}
                 </select>
@@ -119,7 +122,7 @@ export default function Contas() {
             </div>}
             {novoUsuario.role === 'admin' && <p className="col-12 col-md-4 small text-secondary mb-0 align-self-end">A conta de administrador terá acesso à rede inteira e não precisa ser vinculada a uma escola.</p>}
             <div className="col-12 text-end">
-              <button className="btn btn-primary" type="submit"><i className="bi bi-person-plus me-2" aria-hidden="true" />Criar conta</button>
+              <button className="btn btn-primary" type="submit" disabled={novoUsuario.role !== 'admin' && (carregandoEscolas || Boolean(erroEscolas) || !escolas.length || (novoUsuario.role === 'teacher' && (carregandoTurmas || Boolean(erroTurmas) || !turmasDaEscola.length)))}><i className="bi bi-person-plus me-2" aria-hidden="true" />Criar conta</button>
             </div>
           </div>
         </form>
@@ -149,7 +152,9 @@ export default function Contas() {
                 <td><span className="badge text-bg-light border">{PERFIL[usuario.role]}</span></td>
                 <td>{usuario.school_name || 'Toda a rede'}</td>
                 <td><span className={`badge ${usuario.is_active ? 'text-bg-success' : 'text-bg-secondary'}`}>{usuario.is_active ? 'Ativa' : 'Inativa'}</span></td>
-                <td className="text-end"><button className={`btn btn-sm ${usuario.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`} onClick={() => alternarConta(usuario.id)}>{usuario.is_active ? 'Desativar' : 'Reativar'}</button></td>
+                <td className="text-end">
+                  {usuario.id === usuarioAtual?.id ? <span className="small text-secondary">Sua conta</span> : usuario.role === 'admin' && usuario.is_active && administradoresAtivos <= 1 ? <span className="small text-secondary">Último administrador ativo</span> : <button type="button" className={`btn btn-sm ${usuario.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`} onClick={() => alternarConta(usuario)}>{usuario.is_active ? 'Desativar' : 'Reativar'}</button>}
+                </td>
               </tr>
             ))}
           </tbody>

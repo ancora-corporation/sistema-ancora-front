@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
 import { useApiResource } from '../../services/useApiResource';
+import { parseDateOnly } from '../../services/dateOnly';
 import {
   EtiquetaNivel,
   TextoPrazo,
 } from '../../components/EtiquetasAlerta';
 
-// O "T00:00:00" evita que a data apareça um dia antes por causa do fuso
+// Converte datas sem horário para o fuso local sem alterar o dia salvo no banco.
 function formatarData(iso) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR');
+  return parseDateOnly(iso)?.toLocaleDateString('pt-BR') || '—';
 }
 
 // Menor prazo primeiro (em atraso no topo). Concluídos (sem prazo) vão para o fim.
@@ -23,6 +24,8 @@ export default function AlertasRede() {
   // Os filtros ficam na URL (ex.: /admin/alertas?status=em_atraso)
   const [params, setParams] = useSearchParams();
   const [erroAcao, setErroAcao] = useState('');
+  const [executandoMl, setExecutandoMl] = useState(false);
+  const [resultadoMl, setResultadoMl] = useState('');
 
   const filtros = {
     escola: params.get('escola') || '',
@@ -55,7 +58,7 @@ export default function AlertasRede() {
     bairro: item.district || '—',
     data: item.created_at?.slice(0, 10),
     nivel: item.risk_level,
-    prazoDias: item.due_at ? Math.ceil((new Date(`${item.due_at}T00:00:00`).getTime() - new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime()) / 86400000) : null,
+    prazoDias: item.due_at ? Math.ceil((parseDateOnly(item.due_at).getTime() - new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime()) / 86400000) : null,
     status: item.status,
     preenchidoPor: item.intervention_by,
   }));
@@ -68,6 +71,22 @@ export default function AlertasRede() {
       setErroAcao('');
       await refresh();
     } catch (requestError) { setErroAcao(requestError.message); }
+  }
+
+  async function executarTriagemMl() {
+    if (!window.confirm('Executar a triagem demonstrativa para até 5.000 alunos ativos da rede? O resultado cria alertas para revisão humana.')) return;
+    setExecutandoMl(true);
+    setErroAcao('');
+    setResultadoMl('');
+    try {
+      const resultado = await apiRequest('/ml/runs', { method: 'POST', body: JSON.stringify({}) });
+      setResultadoMl(`Triagem concluída: ${resultado.alertsCreated} alertas de risco alto ou médio entre ${resultado.predictions} alunos analisados (modelo ${resultado.modelVersion || 'sem versão informada'}).`);
+      await refresh();
+    } catch (requestError) {
+      setErroAcao(requestError.message);
+    } finally {
+      setExecutandoMl(false);
+    }
   }
 
   const visiveis = alertas
@@ -84,11 +103,21 @@ export default function AlertasRede() {
 
   return (
     <>
-      <div className="mb-4">
-        <h1 className="h2 mb-1">Alertas da rede</h1>
-        <p className="text-body-secondary mb-0">Alertas da escola/rede disponíveis para o seu perfil, ordenados pelo prazo.</p>
+      <div className="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+        <div>
+          <h1 className="h2 mb-1">Alertas da rede</h1>
+          <p className="text-body-secondary mb-0">Alertas da escola/rede disponíveis para o seu perfil, ordenados pelo prazo.</p>
+        </div>
+        <button type="button" className="btn btn-outline-primary" onClick={executarTriagemMl} disabled={executandoMl}>
+          {executandoMl ? 'Executando triagem...' : 'Executar triagem demonstrativa'}
+        </button>
       </div>
 
+      <div className="alert alert-warning" role="note">
+        O modelo atual foi treinado com dados sintéticos e não foi validado para uso escolar. Use os resultados somente como apoio à revisão humana; não tome decisões automáticas com base neles.
+      </div>
+
+      {resultadoMl && <div className="alert alert-success" role="status">{resultadoMl}</div>}
       {error && <div className="alert alert-danger">{error}</div>}
       {erroAcao && <div className="alert alert-danger">{erroAcao}</div>}
 

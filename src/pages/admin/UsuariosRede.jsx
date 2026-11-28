@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMemo } from 'react';
+import { Auth } from '../../services/auth';
 import { useApiResource } from '../../services/useApiResource';
 
 const NIVEIS_ACESSO = {
@@ -9,7 +10,7 @@ const NIVEIS_ACESSO = {
   4: { rotulo: 'Nível 4 - Professor', classe: 'text-bg-success' },
 };
 
-// Ignora maiúsculas e acentos: "usuario" encontra "Usuário"
+// Ignora maiúsculas e acentos: "usuario" encontra "Usuário".
 function normalizar(texto) {
   return texto
     .normalize('NFD')
@@ -19,7 +20,8 @@ function normalizar(texto) {
 
 export default function UsuariosRede() {
   const { data: apiUsuarios, loading, error } = useApiResource('/users', 'usuarios');
-  const usuariosExemplo = useMemo(() => apiUsuarios.map((usuario) => ({
+  const usuarioAtual = Auth.usuarioAtual();
+  const usuarios = useMemo(() => apiUsuarios.map((usuario) => ({
     id: usuario.id,
     nome: usuario.name,
     matricula: usuario.registry_number || '—',
@@ -29,10 +31,9 @@ export default function UsuariosRede() {
     escolaId: usuario.school_id,
     escola: usuario.school_name,
   })), [apiUsuarios]);
-  const escolas = [...new Set(usuariosExemplo.map((usuario) => usuario.escola).filter(Boolean))];
-  // Os filtros ficam na URL (ex.: /admin/usuarios?escola=...)
+  const contasSemPerfil = usuarios.filter((usuario) => !NIVEIS_ACESSO[usuario.nivel]).length;
+  const escolas = [...new Set(usuarios.map((usuario) => usuario.escola).filter(Boolean))];
   const [params, setParams] = useSearchParams();
-
   const filtros = {
     nome: params.get('nome') || '',
     matricula: params.get('matricula') || '',
@@ -41,93 +42,57 @@ export default function UsuariosRede() {
 
   function alterarFiltro(campo, valor) {
     const novos = new URLSearchParams(params);
-    if (valor) {
-      novos.set(campo, valor);
-    } else {
-      novos.delete(campo);
-    }
+    if (valor) novos.set(campo, valor);
+    else novos.delete(campo);
     setParams(novos, { replace: true });
   }
 
   const temFiltro = Object.values(filtros).some(Boolean);
-
-  const visiveis = usuariosExemplo.filter(
-    (u) =>
-      (!filtros.nome ||
-        normalizar(u.nome).includes(normalizar(filtros.nome.trim()))) &&
-      (!filtros.matricula ||
-        normalizar(u.matricula).includes(normalizar(filtros.matricula.trim()))) &&
-      (!filtros.escola || u.escola === filtros.escola)
-  );
+  const visiveis = usuarios.filter((usuario) =>
+    (!filtros.nome || normalizar(usuario.nome || '').includes(normalizar(filtros.nome.trim()))) &&
+    (!filtros.matricula || normalizar(usuario.matricula).includes(normalizar(filtros.matricula.trim()))) &&
+    (!filtros.escola || usuario.escola === filtros.escola));
+  const retorno = `/admin/usuarios${params.toString() ? `?${params.toString()}` : ''}`;
 
   return (
     <>
       <div className="mb-4">
         <h1 className="h2 mb-1">Usuários</h1>
-        <p className="text-body-secondary mb-0">
-          Perfis das pessoas com acesso ao sistema.
-        </p>
+        <p className="text-body-secondary mb-0">Perfis das pessoas com acesso ao sistema.</p>
       </div>
 
-      {error && <div className="alert alert-danger">{error}</div>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      {contasSemPerfil > 0 && (
+        <div className="alert alert-warning" role="status">
+          {contasSemPerfil === 1 ? 'Há uma conta' : `Há ${contasSemPerfil} contas`} sem perfil de acesso definido. Revise o cadastro antes de atribuir permissões.
+        </div>
+      )}
 
       <div className="card border-0 shadow-sm mb-4">
         <div className="card-body">
           <div className="row g-3">
             <div className="col-12 col-md-4">
               <label htmlFor="f-nome" className="form-label small mb-1">Nome</label>
-              <input
-                id="f-nome"
-                type="text"
-                className="form-control"
-                placeholder="Buscar por nome"
-                value={filtros.nome}
-                onChange={(e) => alterarFiltro('nome', e.target.value)}
-              />
+              <input id="f-nome" type="text" className="form-control" placeholder="Buscar por nome" value={filtros.nome} onChange={(event) => alterarFiltro('nome', event.target.value)} />
             </div>
-
             <div className="col-12 col-md-3">
               <label htmlFor="f-matricula" className="form-label small mb-1">Matrícula</label>
-              <input
-                id="f-matricula"
-                type="text"
-                className="form-control"
-                placeholder="Ex.: F-0002"
-                value={filtros.matricula}
-                onChange={(e) => alterarFiltro('matricula', e.target.value)}
-              />
+              <input id="f-matricula" type="text" className="form-control" placeholder="Ex.: F-0002" value={filtros.matricula} onChange={(event) => alterarFiltro('matricula', event.target.value)} />
             </div>
-
             <div className="col-12 col-md-5">
               <label htmlFor="f-escola" className="form-label small mb-1">Escola</label>
-              <select
-                id="f-escola"
-                className="form-select"
-                value={filtros.escola}
-                onChange={(e) => alterarFiltro('escola', e.target.value)}
-              >
+              <select id="f-escola" className="form-select" value={filtros.escola} onChange={(event) => alterarFiltro('escola', event.target.value)}>
                 <option value="">Todas</option>
-                {escolas.map((nome) => (
-                  <option key={nome} value={nome}>{nome}</option>
-                ))}
+                {escolas.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
               </select>
             </div>
           </div>
-
-          {temFiltro && (
-            <button
-              type="button"
-              className="btn btn-link px-0 mt-3"
-              onClick={() => setParams({}, { replace: true })}
-            >
-              Limpar filtros
-            </button>
-          )}
+          {temFiltro && <button type="button" className="btn btn-link px-0 mt-3" onClick={() => setParams({}, { replace: true })}>Limpar filtros</button>}
         </div>
       </div>
 
-      <p className="small text-body-secondary">
-        {loading ? 'Carregando usuários...' : `Mostrando ${visiveis.length} de ${usuariosExemplo.length} usuários`}
+      <p className="small text-body-secondary" aria-live="polite">
+        {loading ? 'Carregando usuários...' : `Mostrando ${visiveis.length} de ${usuarios.length} usuários`}
       </p>
 
       <div className="card border-0 shadow-sm">
@@ -140,39 +105,38 @@ export default function UsuariosRede() {
                 <th scope="col">Contato</th>
                 <th scope="col">Escola vinculada</th>
                 <th scope="col">Nível de acesso</th>
+                <th scope="col" className="text-end">Ação</th>
               </tr>
             </thead>
-            <tbody>
-              {visiveis.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="text-center text-body-secondary py-4">
-                    Nenhum usuário encontrado com esses filtros.
-                  </td>
-                </tr>
+            <tbody aria-busy={loading}>
+              {loading && <tr><td colSpan={6} className="text-center text-body-secondary py-4">Carregando usuários...</td></tr>}
+              {!loading && visiveis.length === 0 && (
+                <tr><td colSpan={6} className="text-center text-body-secondary py-4">Nenhum usuário encontrado com esses filtros.</td></tr>
               )}
-
-              {visiveis.map((u) => (
-                <tr key={u.id}>
-                  <td className="fw-bold">{u.nome}</td>
-                  <td>{u.matricula}</td>
+              {!loading && visiveis.map((usuario) => (
+                <tr key={usuario.id}>
+                  <td className="fw-bold">{usuario.nome}</td>
+                  <td>{usuario.matricula}</td>
                   <td>
-                    <div>
-                      <a href={`mailto:${u.email}`}>{u.email}</a>
-                    </div>
-                    <div className="small text-body-secondary">{u.telefone}</div>
+                    <div><a href={`mailto:${usuario.email}`}>{usuario.email}</a></div>
+                    <div className="small text-body-secondary">{usuario.telefone}</div>
                   </td>
                   <td>
-                    {u.escola ? (
-                      // TODO: esta rota ainda não existe; vira o Perfil da Escola
-                      <Link to={`/admin/escolas/${u.escolaId}`}>{u.escola}</Link>
-                    ) : (
-                      <span className="text-body-secondary">Toda a rede</span>
-                    )}
+                    {usuario.escola ? <Link to={`/admin/escolas/${usuario.escolaId}`}>{usuario.escola}</Link> : <span className="text-body-secondary">Toda a rede</span>}
                   </td>
                   <td>
-                    <span className={`badge ${NIVEIS_ACESSO[u.nivel].classe}`}>
-                      {NIVEIS_ACESSO[u.nivel].rotulo}
+                    <span className={`badge ${NIVEIS_ACESSO[usuario.nivel]?.classe || 'text-bg-secondary'}`}>
+                      {NIVEIS_ACESSO[usuario.nivel]?.rotulo || 'Perfil não definido'}
                     </span>
+                  </td>
+                  <td className="text-end">
+                    {usuario.id === usuarioAtual?.id ? (
+                      <span className="small text-body-secondary">Sua conta</span>
+                    ) : (
+                      <Link className="btn btn-outline-primary btn-sm" to={`/admin/usuarios/${usuario.id}/editar`} state={{ retorno }} aria-label={`Editar cadastro de ${usuario.nome}`}>
+                        <i className="bi bi-pencil-square me-1" aria-hidden="true" />Editar
+                      </Link>
+                    )}
                   </td>
                 </tr>
               ))}
