@@ -19,6 +19,28 @@
 
 body {
   font-family: 'Raleway', sans-serif;
+  min-width: 320px;
+  overflow-x: hidden;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+}
+
+.container,
+.container-fluid,
+.row,
+.card,
+.card-body {
+  min-width: 0;
 }
 
 .btn-primary {
@@ -99,9 +121,132 @@ body {
   padding: 0.9rem 0.75rem;
 }
 
+.admin-navigation {
+  flex-wrap: wrap;
+  gap: 0.15rem;
+}
+
+.admin-navigation .nav-link {
+  white-space: nowrap;
+}
+
+.table-responsive {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-responsive > .table {
+  min-width: 620px;
+}
+
+.nav-tabs {
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+}
+
+.nav-tabs .nav-link {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+th,
+td,
+.badge {
+  overflow-wrap: anywhere;
+}
+
+input,
+select,
+textarea,
+button {
+  max-width: 100%;
+}
+
 @media (max-width: 575.98px) {
   .card-login { padding: 1.25rem !important; }
   .logo-icone { width: 76px; height: 76px; }
   .ancora-professor .nav-pills { width: 100%; }
   .ancora-professor .nav-link { flex: 1; }
+
+  .container.py-4,
+  main.container.py-4 {
+    padding-top: 1rem !important;
+    padding-bottom: 1rem !important;
+  }
+
+  .admin-header-inner {
+    justify-content: center !important;
+    gap: 0.5rem !important;
+    padding-top: 0.5rem !important;
+    padding-bottom: 0.75rem !important;
+  }
+
+  .admin-header-logo {
+    height: 54px;
+    width: auto;
+  }
+
+  .admin-navigation {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .admin-navigation .nav-link {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.9rem;
+  }
+
+  .admin-account-actions {
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .admin-account-actions > .small {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  .display-5 {
+    font-size: 2.25rem;
+  }
+
+  .table-responsive > .table {
+    min-width: 560px;
+  }
+
+  .ancora-professor .nav-tabs .nav-link {
+    padding: 0.55rem 0.7rem;
+    font-size: 0.9rem;
+  }
+
+  .ancora-professor header > div:last-child,
+  .container-fluid > header > .d-flex,
+  .container-fluid > header nav {
+    flex-wrap: wrap;
+  }
+
+  .campo-ancora {
+    padding: 0.8rem 1.1rem;
+  }
+}
+
+@media (min-width: 576px) and (max-width: 767.98px) {
+  .admin-navigation {
+    flex: 1 1 100%;
+    justify-content: center;
+    order: 3;
+  }
+
+  .admin-account-actions {
+    margin-left: auto;
+  }
+}
+
+.badge-risco-medio {
+  background-color: #f97316;
+  color: #fff;
 }

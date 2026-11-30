@@ -19,7 +19,7 @@ const niveisAlerta = ['Alto', 'Médio', 'Baixo', 'Não definido'];
 
 const corDoAlerta = {
   Alto: 'text-bg-danger',
-  Médio: 'text-bg-warning',
+  Médio: 'badge-risco-medio',
   Baixo: 'text-bg-success',
   'Não definido': 'text-bg-secondary',
 };
@@ -104,7 +104,6 @@ export default function BuscarAlunos() {
 
       <div className="d-flex align-items-center gap-2 mb-4">
         <h1 className="fw-bold mb-0">Alunos</h1>
-        <span className="badge text-bg-secondary">Dados de exemplo</span>
       </div>
 
       {error && <div className="alert alert-danger">{error}</div>}
@@ -234,7 +233,7 @@ export default function BuscarAlunos() {
                 {alunosFiltrados.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-center text-secondary py-4">
-                      Nenhum aluno encontrado com os filtros escolhidos.
+                      {loading ? 'Carregando alunos...' : error ? 'A lista de alunos está indisponível no momento.' : 'Nenhum aluno encontrado com os filtros escolhidos.'}
                     </td>
                   </tr>
                 ) : (

@@ -4,7 +4,14 @@ import { Auth } from '../../services/auth';
 import { apiRequest } from '../../services/api';
 import MinhaConta from '../../components/MinhaConta';
 
-const hoje = new Date().toISOString().slice(0, 10);
+function dataLocal(data = new Date()) {
+  const ano = data.getFullYear();
+  const mes = String(data.getMonth() + 1).padStart(2, '0');
+  const dia = String(data.getDate()).padStart(2, '0');
+  return `${ano}-${mes}-${dia}`;
+}
+
+const hoje = dataLocal();
 const avaliacoes = ['Avaliação 1', 'Avaliação 2', 'Avaliação 3', 'Avaliação 4'];
 
 export default function PainelProfessor() {
@@ -77,8 +84,10 @@ export default function PainelProfessor() {
   async function salvarChamada() {
     try {
       const records = Object.entries(chamada).map(([studentId, status]) => ({ studentId, status }));
-      await apiRequest('/attendance', { method: 'PUT', body: JSON.stringify({ classId: turma.id, lotacaoId, lessonDate: data, records }) });
-      setAviso('Chamada salva com sucesso.');
+      const resultado = await apiRequest('/attendance', { method: 'PUT', body: JSON.stringify({ classId: turma.id, lotacaoId, lessonDate: data, records }) });
+      setAviso(resultado.alertsCreated
+        ? `Chamada salva. O sistema gerou ${resultado.alertsCreated} alerta${resultado.alertsCreated === 1 ? '' : 's'} pela regra de 33% de ausências em 30 dias.`
+        : 'Chamada salva com sucesso.');
       setErro('');
     } catch (error) { setErro(error.message); }
   }
@@ -133,7 +142,7 @@ export default function PainelProfessor() {
         <div className="card-body p-3 p-lg-4">
           <div className="row align-items-end g-3 mb-4">
             <div className="col-12 col-md-7"><label htmlFor="turma-professor" className="form-label fw-semibold">Turma e disciplina</label><select id="turma-professor" className="form-select form-select-lg" value={lotacaoId} onChange={(e) => setLotacaoId(e.target.value)} disabled={carregando || !lotacoes.length}>{lotacoes.map((item) => <option key={item.id} value={item.id}>{item.class_name} · {item.subject} · {item.shift === 'morning' ? 'Manhã' : item.shift === 'afternoon' ? 'Tarde' : 'Noite'}</option>)}</select></div>
-            {aba === 'chamada' && <div className="col-12 col-md-5"><label htmlFor="data-aula" className="form-label fw-semibold">Data da aula</label><input id="data-aula" type="date" className="form-control form-control-lg" value={data} onChange={(e) => setData(e.target.value)} /></div>}
+            {aba === 'chamada' && <div className="col-12 col-md-5"><label htmlFor="data-aula" className="form-label fw-semibold">Data da aula</label><input id="data-aula" type="date" className="form-control form-control-lg" value={data} max={hoje} onChange={(e) => setData(e.target.value)} /></div>}
             {aba === 'notas' && <div className="col-12 col-md-5"><span className="form-label fw-semibold d-block">Ano letivo das avaliações</span><div className="form-control form-control-lg bg-light">{anoLetivoNotas}</div></div>}
           </div>
 

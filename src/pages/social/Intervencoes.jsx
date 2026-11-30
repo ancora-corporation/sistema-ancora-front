@@ -4,6 +4,8 @@ import { Auth } from '../../services/auth';
 import iconeAncora from '../../assets/icone-sistema.png';
 import { apiRequest } from '../../services/api';
 import { useApiResource } from '../../services/useApiResource';
+import { parseDateOnly } from '../../services/dateOnly';
+import { exibirTurmaComTurno } from '../../services/formatters';
 
 /*
  * Arquivo: IntervencoesS.jsx
@@ -16,11 +18,6 @@ import { useApiResource } from '../../services/useApiResource';
  */
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
-const PRAZO_SEM_DATA = new Date(Date.now() + 7 * MS_POR_DIA);
-
-function dataEmDias(dias) {
-  return new Date(Date.now() + dias * MS_POR_DIA);
-}
 
 function dataParaInput(data) {
   const ano = data.getFullYear();
@@ -42,6 +39,7 @@ function situacaoDoPrazo(ocorrencia) {
   if (ocorrencia.status === 'Encerrada') {
     return { texto: 'Encerrada', classe: 'text-bg-secondary' };
   }
+  if (!ocorrencia.prazo) return { texto: 'Sem prazo', classe: 'text-bg-light text-secondary' };
 
   const dias = diasRestantes(ocorrencia.prazo);
 
@@ -50,70 +48,6 @@ function situacaoDoPrazo(ocorrencia) {
   if (dias <= 2) return { texto: `${dias} dia(s) restante(s)`, classe: 'text-bg-warning' };
   return { texto: `${dias} dias restantes`, classe: 'text-bg-primary' };
 }
-
-// Dados fictícios para visualizar a tela durante o protótipo.
-// Serão substituídos pelos dados reais quando houver integração com a API.
-const ocorrenciasIniciais = [
-  {
-    id: 1,
-    alunoId: 1,
-    aluno: 'Aluno Exemplo A',
-    turma: '1º ano A',
-    tipo: 'Frequência',
-    descricao: 'Faltas consecutivas na última semana.',
-    prazo: dataEmDias(5),
-    status: 'Pendente',
-    relatorio: null,
-  },
-  {
-    id: 2,
-    alunoId: 2,
-    aluno: 'Aluno Exemplo B',
-    turma: '2º ano B',
-    tipo: 'Notas',
-    descricao: 'Queda de rendimento nas avaliações do bimestre.',
-    prazo: dataEmDias(2),
-    status: 'Pendente',
-    relatorio: null,
-  },
-  {
-    id: 3,
-    alunoId: 3,
-    aluno: 'Aluno Exemplo C',
-    turma: '3º ano A',
-    tipo: 'Frequência',
-    descricao: 'Ausência sem justificativa por mais de 5 dias.',
-    prazo: dataEmDias(-1),
-    status: 'Pendente',
-    relatorio: null,
-  },
-  {
-    id: 4,
-    alunoId: 4,
-    aluno: 'Aluno Exemplo D',
-    turma: '1º ano B',
-    tipo: 'Notas',
-    descricao: 'Notas abaixo da média em duas disciplinas.',
-    prazo: dataEmDias(10),
-    status: 'Pendente',
-    relatorio: null,
-  },
-  {
-    id: 5,
-    alunoId: 5,
-    aluno: 'Aluno Exemplo E',
-    turma: '2º ano A',
-    tipo: 'Frequência',
-    descricao: 'Aluno deixou de comparecer às aulas.',
-    prazo: dataEmDias(-3),
-    status: 'Encerrada',
-    relatorio: {
-      acao: 'Contato com a família',
-      data: dataParaInput(dataEmDias(-4)),
-      relato: 'Exemplo de relatório de uma intervenção já encerrada.',
-    },
-  },
-];
 
 const acoes = [
   'Contato com a família',
@@ -132,7 +66,6 @@ function formularioVazio() {
 export default function Intervencoes() {
   const navigate = useNavigate();
   const { data: alertasApi, loading: carregandoApi, error: erroApi, refresh } = useApiResource('/alerts', 'alertas');
-  const [ocorrenciasLocais, setOcorrenciasLocais] = useState(ocorrenciasIniciais);
   const [aba, setAba] = useState('Pendentes');
   const [selecionadaId, setSelecionadaId] = useState(null);
   const [formulario, setFormulario] = useState(formularioVazio());
@@ -144,20 +77,20 @@ export default function Intervencoes() {
     id: alerta.id,
     alunoId: alerta.student_id,
     aluno: alerta.student_name,
-    turma: alerta.class_name || '—',
-    tipo: ({ attendance: 'Frequência', grade: 'Notas', combined: 'Combinado', manual: 'Manual' })[alerta.kind],
+    turma: exibirTurmaComTurno(alerta.class_name),
+    tipo: ({ attendance: 'Frequência', grade: 'Notas', combined: 'Combinado', manual: 'Manual' })[alerta.kind] || alerta.kind,
     descricao: alerta.summary,
-    prazo: alerta.due_at ? new Date(`${alerta.due_at}T00:00:00`) : PRAZO_SEM_DATA,
+    prazo: parseDateOnly(alerta.due_at),
     status: alerta.status === 'resolved' ? 'Encerrada' : 'Pendente',
     relatorio: alerta.intervention_description ? { acao: alerta.intervention_kind, data: alerta.intervention_occurred_at?.slice(0, 10) || '', relato: alerta.intervention_description } : null,
   }));
-  const ocorrencias = apiPronta ? ocorrenciasDaApi : ocorrenciasLocais;
+  const ocorrencias = erroApi ? [] : ocorrenciasDaApi;
 
   const selecionada = ocorrencias.find((o) => o.id === selecionadaId) ?? null;
   const encerradaSelecionada = selecionada?.status === 'Encerrada';
 
   const pendentes = ocorrencias.filter((o) => o.status === 'Pendente');
-  const atrasadas = pendentes.filter((o) => diasRestantes(o.prazo) < 0);
+  const atrasadas = pendentes.filter((o) => o.prazo && diasRestantes(o.prazo) < 0);
   const encerradas = ocorrencias.filter((o) => o.status === 'Encerrada');
 
   const lista = ocorrencias
@@ -166,7 +99,7 @@ export default function Intervencoes() {
       if (aba === 'Encerradas') return o.status === 'Encerrada';
       return true;
     })
-    .sort((a, b) => a.prazo - b.prazo);
+    .sort((a, b) => (a.prazo?.getTime() ?? Number.POSITIVE_INFINITY) - (b.prazo?.getTime() ?? Number.POSITIVE_INFINITY));
 
   function sair() {
     Auth.sair();
@@ -191,12 +124,7 @@ export default function Intervencoes() {
       return;
     }
 
-    if (!apiPronta) {
-      setOcorrenciasLocais((atuais) => atuais.map((item) => item.id === selecionadaId ? { ...item, relatorio: { ...formulario } } : item));
-      setValidado(false);
-      setMensagem('Relatório salvo apenas nesta demonstração local.');
-      return;
-    }
+    if (!apiPronta) return;
     try {
       await apiRequest('/interventions', { method: 'POST', body: JSON.stringify({ studentId: selecionada.alunoId, alertId: selecionada.id, kind: formulario.acao, description: formulario.relato, occurredAt: formulario.data }) });
       setValidado(false);
@@ -208,11 +136,7 @@ export default function Intervencoes() {
   // Só pode encerrar depois que o formulário foi preenchido e salvo.
   async function encerrarIntervencao() {
     if (!selecionada?.relatorio) return;
-    if (!apiPronta) {
-      setOcorrenciasLocais((atuais) => atuais.map((item) => item.id === selecionadaId ? { ...item, status: 'Encerrada' } : item));
-      setSelecionadaId(null);
-      return;
-    }
+    if (!apiPronta) return;
     try {
       await apiRequest(`/alerts/${selecionada.id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'resolved' }) });
       setSelecionadaId(null);
@@ -250,12 +174,11 @@ export default function Intervencoes() {
         </div>
       </header>
 
-      {erroApi && <div className="alert alert-warning">Não foi possível conectar à API. A lista abaixo usa apenas dados demonstrativos; os registros não serão enviados ao banco. <span className="d-block small mt-1">{erroApi}</span></div>}
-      {mensagem && <div className={`alert ${mensagem.includes('banco de dados') ? 'alert-success' : mensagem.includes('demonstração') ? 'alert-info' : 'alert-danger'}`} role="status">{mensagem}</div>}
+      {erroApi && <div className="alert alert-danger" role="alert">Não foi possível carregar as ocorrências da API. Confira a conexão e tente novamente. <span className="d-block small mt-1">{erroApi}</span></div>}
+      {mensagem && <div className={`alert ${mensagem.includes('banco de dados') || mensagem === 'Intervenção encerrada.' ? 'alert-success' : 'alert-danger'}`} role="status">{mensagem}</div>}
 
       <div className="d-flex align-items-center gap-2 mb-4">
         <h1 className="fw-bold mb-0">Ocorrências</h1>
-        <span className="badge text-bg-secondary">Dados de exemplo</span>
       </div>
 
       {/* Resumo */}
@@ -324,7 +247,7 @@ export default function Intervencoes() {
                 {lista.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-center text-secondary py-4">
-                      Nenhuma ocorrência nesta lista.
+                      {carregandoApi ? 'Carregando ocorrências...' : erroApi ? 'A lista de ocorrências está indisponível no momento.' : 'Nenhuma ocorrência nesta lista.'}
                     </td>
                   </tr>
                 ) : (
@@ -386,7 +309,7 @@ export default function Intervencoes() {
 
               <div className="d-flex gap-2 align-items-center">
                 <span className="badge text-bg-secondary">
-                  Formulário provisório
+                  Registro da intervenção
                 </span>
                 <Link
                   to={`/alunos/${selecionada.alunoId}`}
@@ -402,7 +325,7 @@ export default function Intervencoes() {
               noValidate
               className={validado ? 'was-validated' : ''}
             >
-              <fieldset disabled={encerradaSelecionada}>
+              <fieldset disabled={encerradaSelecionada || !apiPronta}>
                 <div className="row g-3">
                   <div className="col-12 col-md-6">
                     <label htmlFor="acao" className="form-label fw-semibold">

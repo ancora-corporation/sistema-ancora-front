@@ -8,6 +8,7 @@ const router = Router();
 router.use(authenticate, allowRoles('admin', 'director', 'social', 'teacher'));
 
 const studentParamsSchema = z.object({ params: z.object({ id: z.uuid() }) });
+const studentListQuerySchema = z.object({ query: z.object({ busca: z.string().trim().max(120).optional().default('') }) });
 const updateStudentSchema = z.object({
   params: z.object({ id: z.uuid() }),
   body: z.object({
@@ -28,6 +29,7 @@ const dadosAuditaveis = [
   { api: 'situation', coluna: 'situacao_aluno', campo: 'situacao' },
   { api: 'exitDate', coluna: 'data_saida', campo: 'data_saida' },
 ];
+const situacoesDeEncerramento = new Set(['transferido', 'concluido', 'evadido', 'inativo']);
 
 function valorNormalizado(api, valor) {
   if (valor == null) return null;
@@ -46,14 +48,16 @@ async function alunoNaEscola(idAluno, usuario, client = pool) {
   return student || null;
 }
 
-router.get('/', async (req, res) => {
-  const search = String(req.query.busca || '').trim();
+router.get('/', validate(studentListQuerySchema), async (req, res) => {
+  const search = req.validated.query.busca;
   const { rows } = await pool.query(
     `SELECT a.id, a.nome_aluno AS name, a.matricula AS enrollment, a.escola_id AS school_id,
        e.nome_escola AS school_name,
        COALESCE(string_agg(DISTINCT t.nome_turma, ', '), '—') AS class_names,
        COALESCE(string_agg(DISTINCT t.ano_serie, ', '), '—') AS grade_levels,
-       COALESCE(string_agg(DISTINCT t.turno, ', '), '—') AS shifts,
+       COALESCE(string_agg(DISTINCT CASE t.turno
+         WHEN 'manha' THEN 'morning' WHEN 'tarde' THEN 'afternoon' WHEN 'noite' THEN 'evening'
+       END, ', '), '—') AS shifts,
        CASE recente.nivel_risco WHEN 'alto' THEN 'high' WHEN 'medio' THEN 'medium' WHEN 'baixo' THEN 'low' END AS latest_risk_level
      FROM ALUNO a JOIN ESCOLA e ON e.id = a.escola_id
      LEFT JOIN ALUNO_TURMA at ON at.aluno_id = a.id AND at.data_saida IS NULL
@@ -67,7 +71,8 @@ router.get('/', async (req, res) => {
   res.json({ alunos: rows });
 });
 
-router.get('/:id', async (req, res) => {
+router.get('/:id', validate(studentParamsSchema), async (req, res) => {
+  const { id } = req.validated.params;
   const { rows: [student] } = await pool.query(
     `SELECT a.id, a.nome_aluno AS name, a.matricula AS enrollment,
        a.data_nascimento AS birth_date, a.escola_id AS school_id, e.nome_escola AS school_name,
@@ -82,7 +87,7 @@ router.get('/:id', async (req, res) => {
      WHERE a.id = $1 AND a.status_aluno AND ($2 = 'admin' OR a.escola_id = $3)
        AND ($2 <> 'teacher' OR EXISTS (SELECT 1 FROM ALUNO_TURMA at2 JOIN LOTACAO l ON l.id_turma = at2.turma_id JOIN TURMA t2 ON t2.id = l.id_turma WHERE at2.aluno_id = a.id AND at2.data_saida IS NULL AND l.id_professor = $4 AND l.ativa AND l.ano_letivo = t2.ano_letivo))
      GROUP BY a.id, e.nome_escola`,
-    [req.params.id, req.user.role, req.user.schoolId, req.user.id],
+    [id, req.user.role, req.user.schoolId, req.user.id],
   );
   if (!student) return res.status(404).json({ error: 'Aluno não encontrado.' });
   res.json({ aluno: student });
@@ -111,6 +116,8 @@ router.get('/:id/historico-academico', validate(studentParamsSchema), async (req
          COALESCE(d.nome, n.disciplina) AS subject, n.periodo AS period,
          COALESCE(jsonb_agg(jsonb_build_object('assessment', n.avaliacao, 'value', n.valor)
            ORDER BY n.avaliacao) FILTER (WHERE n.avaliacao = ANY($5::text[])), '[]'::jsonb) AS assessments,
+         COALESCE(jsonb_agg(jsonb_build_object('assessment', n.avaliacao, 'value', n.valor)
+           ORDER BY n.avaliacao) FILTER (WHERE n.avaliacao <> ALL($5::text[])), '[]'::jsonb) AS other_assessments,
          COUNT(*) FILTER (WHERE n.avaliacao = ANY($5::text[]))::int AS assessment_count,
          ROUND(AVG(n.valor) FILTER (WHERE n.avaliacao = ANY($5::text[])), 2) AS average,
          CASE WHEN COUNT(*) FILTER (WHERE n.avaliacao = ANY($5::text[])) = 4
@@ -166,7 +173,7 @@ router.get('/:id/historico-academico', validate(studentParamsSchema), async (req
 
 router.patch('/:id', allowRoles('admin', 'director', 'social'), validate(updateStudentSchema), async (req, res) => {
   const { id } = req.validated.params;
-  const body = req.validated.body;
+  const body = { ...req.validated.body };
   const updated = await inTransaction(async (client) => {
     const current = await alunoNaEscola(id, req.user, client);
     if (!current) return null;
@@ -175,6 +182,18 @@ router.patch('/:id', allowRoles('admin', 'director', 'social'), validate(updateS
          situacao_aluno, data_saida
        FROM ALUNO WHERE id = $1 FOR UPDATE`, [id],
     );
+    const situacaoFinal = body.situation ?? original.situacao_aluno;
+    if (situacaoFinal === 'matriculado' && body.exitDate != null) {
+      return { error: 'exit_date_conflict' };
+    }
+    if (body.situation === 'matriculado') body.exitDate = null;
+    if (situacoesDeEncerramento.has(situacaoFinal) && (!Object.hasOwn(body, 'exitDate') || body.exitDate == null)) {
+      if (original.data_saida) body.exitDate = original.data_saida;
+      else {
+        const { rows: [hoje] } = await client.query('SELECT CURRENT_DATE AS data');
+        body.exitDate = hoje.data;
+      }
+    }
     const assignments = [];
     const values = [id, req.user.id];
     const auditEntries = [];
@@ -198,6 +217,17 @@ router.patch('/:id', allowRoles('admin', 'director', 'social'), validate(updateS
         );
       }
     }
+    let matriculasEncerradas = 0;
+    if (situacoesDeEncerramento.has(situacaoFinal)) {
+      const { rowCount } = await client.query(
+        `UPDATE ALUNO_TURMA SET data_saida = GREATEST($2::date, data_matricula)
+         WHERE aluno_id = $1 AND data_saida IS NULL`, [id, body.exitDate],
+      );
+      matriculasEncerradas = rowCount;
+      if (matriculasEncerradas && !assignments.length) {
+        await client.query('UPDATE ALUNO SET atualizacao = NOW(), atualizado_por = $2 WHERE id = $1', [id, req.user.id]);
+      }
+    }
     const { rows: [student] } = await client.query(
       `SELECT id, nome_aluno AS name, data_nascimento AS birth_date,
          bairro_aluno AS district, renda_familiar AS family_income,
@@ -205,10 +235,11 @@ router.patch('/:id', allowRoles('admin', 'director', 'social'), validate(updateS
          atualizacao AS updated_at, atualizado_por AS updated_by
        FROM ALUNO WHERE id = $1`, [id],
     );
-    return student;
+    return { student, matriculasEncerradas };
   });
   if (!updated) return res.status(404).json({ error: 'Aluno não encontrado nesta escola ou sem permissão para editar.' });
-  res.json({ aluno: updated });
+  if (updated.error === 'exit_date_conflict') return res.status(400).json({ error: 'Um aluno matriculado não pode ter data de saída. Limpe a data ou informe uma situação de encerramento.' });
+  res.json({ aluno: updated.student, matriculasEncerradas: updated.matriculasEncerradas });
 });
 
 router.get('/:id/auditoria', allowRoles('admin', 'director', 'social'), validate(studentParamsSchema), async (req, res) => {
@@ -224,31 +255,51 @@ router.get('/:id/auditoria', allowRoles('admin', 'director', 'social'), validate
   res.json({ auditoria: rows });
 });
 
-router.get('/:id/attendance', async (req, res) => {
+router.get('/:id/auditoria-academica', allowRoles('admin', 'director', 'social'), validate(studentParamsSchema), async (req, res) => {
+  const { id } = req.validated.params;
+  if (!await alunoNaEscola(id, req.user)) return res.status(404).json({ error: 'Aluno não encontrado nesta escola.' });
+  const { rows } = await pool.query(
+    `SELECT h.id, h.tipo_registro AS record_type, h.operacao AS operation,
+       h.avaliacao AS assessment, h.periodo AS period, h.data_aula AS lesson_date,
+       h.valor_anterior AS old_value, h.valor_novo AS new_value,
+       h.registro AS changed_at, h.usuario_id AS user_id, u.nome_usuario AS user_name,
+       h.turma_id AS class_id, t.nome_turma AS class_name
+     FROM AUDITORIA_ACADEMICA h JOIN USUARIO u ON u.id = h.usuario_id
+     JOIN TURMA t ON t.id = h.turma_id
+     WHERE h.aluno_id = $1 ORDER BY h.registro DESC LIMIT 500`, [id],
+  );
+  res.json({ historico: rows });
+});
+
+router.get('/:id/attendance', validate(studentParamsSchema), async (req, res) => {
   const { rows } = await pool.query(
     `SELECT c.data_aula AS lesson_date,
        CASE rc.situacao WHEN 'presente' THEN 'present' WHEN 'ausente' THEN 'absent' WHEN 'falta_justificada' THEN 'excused' END AS status,
        rc.observacao AS note, t.nome_turma AS class_name
      FROM REGISTRO_CHAMADA rc JOIN CHAMADA c ON c.id = rc.chamada_id
      JOIN TURMA t ON t.id = c.turma_id JOIN ALUNO a ON a.id = rc.aluno_id
+     JOIN ESCOLA e ON e.id = a.escola_id
      LEFT JOIN LOTACAO l ON l.id = c.id_lotacao
      WHERE a.id = $1 AND ($2 = 'admin' OR a.escola_id = $3)
+       AND ($2 <> 'director' OR e.diretor_responsavel_id = $4)
        AND ($2 <> 'teacher' OR l.id_professor = $4)
-     ORDER BY c.data_aula DESC LIMIT 180`, [req.params.id, req.user.role, req.user.schoolId, req.user.id],
+     ORDER BY c.data_aula DESC LIMIT 180`, [req.validated.params.id, req.user.role, req.user.schoolId, req.user.id],
   );
   res.json({ frequencia: rows });
 });
 
-router.get('/:id/grades', async (req, res) => {
+router.get('/:id/grades', validate(studentParamsSchema), async (req, res) => {
   const { rows } = await pool.query(
     `SELECT n.id, COALESCE(d.nome, n.disciplina) AS subject, n.avaliacao AS assessment, n.periodo AS period,
        n.valor AS value, n.atualizacao AS updated_at, t.nome_turma AS class_name
      FROM NOTA n JOIN TURMA t ON t.id = n.turma_id JOIN ALUNO a ON a.id = n.aluno_id
+     JOIN ESCOLA e ON e.id = a.escola_id
      LEFT JOIN LOTACAO l ON l.id = n.id_lotacao
      LEFT JOIN DISCIPLINA d ON d.id = l.id_disciplina
      WHERE a.id = $1 AND ($2 = 'admin' OR a.escola_id = $3)
+       AND ($2 <> 'director' OR e.diretor_responsavel_id = $4)
        AND ($2 <> 'teacher' OR l.id_professor = $4)
-     ORDER BY n.atualizacao DESC LIMIT 180`, [req.params.id, req.user.role, req.user.schoolId, req.user.id],
+     ORDER BY n.atualizacao DESC LIMIT 180`, [req.validated.params.id, req.user.role, req.user.schoolId, req.user.id],
   );
   res.json({ notas: rows });
 });

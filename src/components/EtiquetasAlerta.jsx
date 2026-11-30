@@ -1,9 +1,9 @@
 const NIVEIS = {
   alto: { rotulo: 'Alto', classe: 'text-bg-danger' },
-  medio: { rotulo: 'Médio', classe: 'text-bg-warning' },
+  medio: { rotulo: 'Médio', classe: 'badge-risco-medio' },
   baixo: { rotulo: 'Baixo', classe: 'text-bg-secondary' },
   high: { rotulo: 'Alto', classe: 'text-bg-danger' },
-  medium: { rotulo: 'Médio', classe: 'text-bg-warning' },
+  medium: { rotulo: 'Médio', classe: 'badge-risco-medio' },
   low: { rotulo: 'Baixo', classe: 'text-bg-secondary' },
 };
 

@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Auth } from '../../services/auth';
 import iconeAncora from '../../assets/icone-sistema.png';
 import { useApiResource } from '../../services/useApiResource';
+import { exibirTurmaComTurno } from '../../services/formatters';
 import MinhaConta from '../../components/MinhaConta';
 
 /*
@@ -29,7 +30,7 @@ export default function PainelAlunos() {
     id: alerta.id,
     alunoId: alerta.student_id,
     nome: alerta.student_name,
-    turma: alerta.class_name || '—',
+    turma: exibirTurmaComTurno(alerta.class_name),
     tipo: ({ attendance: 'Frequência', grade: 'Notas', combined: 'Combinado', manual: 'Manual' })[alerta.kind],
     situacao: ({ new: 'Novo', in_progress: 'Em andamento', resolved: 'Concluído', overdue: 'Em atraso' })[alerta.status],
   }));

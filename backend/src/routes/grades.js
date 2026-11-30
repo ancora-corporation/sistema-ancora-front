@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { pool } from '../db/pool.js';
+import { pool, inTransaction } from '../db/pool.js';
 import { authenticate, allowRoles } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -45,35 +45,76 @@ router.get('/', async (req, res) => {
 
 router.put('/', allowRoles('teacher'), validate(saveSchema), async (req, res) => {
   const grade = req.validated.body;
-  const { rows: [saved] } = await pool.query(
-     `INSERT INTO NOTA (turma_id, aluno_id, id_lotacao, disciplina, avaliacao, periodo, valor, registrada_por)
-     SELECT t.id, at.aluno_id, l.id, d.nome, $4, $5, $6, $7
-     FROM TURMA t JOIN ALUNO_TURMA at ON at.turma_id = t.id AND at.data_saida IS NULL
-     JOIN LOTACAO l ON l.id = $3 AND l.id_turma = t.id AND l.id_professor = $7 AND l.ativa AND l.ano_letivo = t.ano_letivo
-     JOIN DISCIPLINA d ON d.id = l.id_disciplina
-     WHERE t.id = $1 AND at.aluno_id = $2 AND t.status_turma AND $5 = t.ano_letivo::text
-     ON CONFLICT (turma_id, aluno_id, disciplina, avaliacao, periodo)
-     DO UPDATE SET valor = EXCLUDED.valor, id_lotacao = EXCLUDED.id_lotacao, disciplina = EXCLUDED.disciplina, atualizacao = NOW()
-     RETURNING id, turma_id AS class_id, aluno_id AS student_id, disciplina AS subject, id_lotacao AS lotacao_id,
-       avaliacao AS assessment, periodo AS period, valor AS value`,
-    [grade.classId, grade.studentId, grade.lotacaoId, grade.assessment, grade.period, grade.value, req.user.id],
-  );
+  const saved = await inTransaction(async (client) => {
+    const { rows: [authorized] } = await client.query(
+      `SELECT t.id AS class_id, at.aluno_id AS student_id, l.id AS lotacao_id, d.nome AS subject
+       FROM TURMA t JOIN ALUNO_TURMA at ON at.turma_id = t.id AND at.data_saida IS NULL
+       JOIN LOTACAO l ON l.id_turma = t.id AND l.id = $2 AND l.id_professor = $3 AND l.ativa AND l.ano_letivo = t.ano_letivo
+       JOIN DISCIPLINA d ON d.id = l.id_disciplina
+       WHERE t.id = $1 AND at.aluno_id = $4 AND t.status_turma AND $5 = t.ano_letivo::text
+       FOR UPDATE OF t, at, l`,
+      [grade.classId, grade.lotacaoId, req.user.id, grade.studentId, grade.period],
+    );
+    if (!authorized) return null;
+    const { rows: [previous] } = await client.query(
+      `SELECT id, valor, id_lotacao FROM NOTA
+       WHERE turma_id = $1 AND aluno_id = $2 AND disciplina = $3 AND avaliacao = $4 AND periodo = $5
+       FOR UPDATE`,
+      [grade.classId, grade.studentId, authorized.subject, grade.assessment, grade.period],
+    );
+    const { rows: [result] } = await client.query(
+      `INSERT INTO NOTA (turma_id, aluno_id, id_lotacao, disciplina, avaliacao, periodo, valor, registrada_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (turma_id, aluno_id, disciplina, avaliacao, periodo)
+       DO UPDATE SET valor = EXCLUDED.valor, id_lotacao = EXCLUDED.id_lotacao,
+         disciplina = EXCLUDED.disciplina, atualizacao = NOW()
+       RETURNING id, turma_id AS class_id, aluno_id AS student_id, disciplina AS subject,
+         id_lotacao AS lotacao_id, avaliacao AS assessment, periodo AS period, valor AS value`,
+      [grade.classId, grade.studentId, grade.lotacaoId, authorized.subject, grade.assessment, grade.period, grade.value, req.user.id],
+    );
+    const oldValue = previous ? { value: Number(previous.valor), lotacao_id: previous.id_lotacao } : null;
+    const newValue = { value: Number(result.value), lotacao_id: result.lotacao_id };
+    if (!previous || JSON.stringify(oldValue) !== JSON.stringify(newValue)) {
+      await client.query(
+        `INSERT INTO AUDITORIA_ACADEMICA
+         (aluno_id, turma_id, usuario_id, tipo_registro, operacao, nota_id, avaliacao, periodo, valor_anterior, valor_novo)
+         VALUES ($1, $2, $3, 'nota', $4, $5, $6, $7, $8::jsonb, $9::jsonb)`,
+        [grade.studentId, grade.classId, req.user.id, previous ? 'alteracao' : 'insercao', result.id, grade.assessment, grade.period,
+          oldValue == null ? null : JSON.stringify(oldValue), JSON.stringify(newValue)],
+      );
+    }
+    return result;
+  });
   if (!saved) return res.status(403).json({ error: 'Turma, disciplina ou aluno não vinculado ao seu perfil.' });
   res.json({ nota: saved });
 });
 
 router.delete('/', allowRoles('teacher'), validate(deleteSchema), async (req, res) => {
   const { classId, lotacaoId, studentId, assessment, period } = req.validated.body;
-  const { rowCount } = await pool.query(
-    `DELETE FROM NOTA n USING LOTACAO l
-     WHERE n.turma_id = $1 AND n.id_lotacao = l.id AND l.id = $2
-       AND l.id_professor = $3 AND l.ativa AND n.aluno_id = $4
-       AND n.avaliacao = $5 AND n.periodo = $6
-       AND EXISTS (SELECT 1 FROM TURMA t JOIN ALUNO_TURMA at ON at.turma_id = t.id AND at.data_saida IS NULL
-         WHERE t.id = n.turma_id AND t.status_turma AND t.ano_letivo::text = n.periodo AND at.aluno_id = n.aluno_id)`,
-    [classId, lotacaoId, req.user.id, studentId, assessment, period],
-  );
-  res.json({ removida: rowCount > 0 });
+  const removida = await inTransaction(async (client) => {
+    const { rows: [previous] } = await client.query(
+      `SELECT n.id, n.disciplina, n.avaliacao, n.periodo, n.valor, n.id_lotacao
+       FROM NOTA n JOIN LOTACAO l ON l.id = n.id_lotacao
+       JOIN TURMA t ON t.id = n.turma_id
+       JOIN ALUNO_TURMA at ON at.turma_id = t.id AND at.aluno_id = n.aluno_id AND at.data_saida IS NULL
+       WHERE n.turma_id = $1 AND n.id_lotacao = $2 AND l.id_professor = $3 AND l.ativa
+         AND n.aluno_id = $4 AND n.avaliacao = $5 AND n.periodo = $6
+         AND t.status_turma AND t.ano_letivo::text = n.periodo
+       FOR UPDATE OF n`,
+      [classId, lotacaoId, req.user.id, studentId, assessment, period],
+    );
+    if (!previous) return false;
+    await client.query('DELETE FROM NOTA WHERE id = $1', [previous.id]);
+    await client.query(
+      `INSERT INTO AUDITORIA_ACADEMICA
+       (aluno_id, turma_id, usuario_id, tipo_registro, operacao, nota_id, avaliacao, periodo, valor_anterior, valor_novo)
+       VALUES ($1, $2, $3, 'nota', 'exclusao', $4, $5, $6, $7::jsonb, NULL)`,
+      [studentId, classId, req.user.id, previous.id, previous.avaliacao, previous.periodo,
+        JSON.stringify({ value: Number(previous.valor), lotacao_id: previous.id_lotacao })],
+    );
+    return true;
+  });
+  res.json({ removida });
 });
 
 export default router;
