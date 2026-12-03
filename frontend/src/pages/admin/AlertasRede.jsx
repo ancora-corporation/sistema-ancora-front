@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
 import { useApiResource } from '../../hooks/useApiResource';
-import { parseDateOnly } from '../../services/dateOnly';
+import { parseDateOnly } from '../../utils/dateOnly';
 import {
   EtiquetaNivel,
   TextoPrazo,

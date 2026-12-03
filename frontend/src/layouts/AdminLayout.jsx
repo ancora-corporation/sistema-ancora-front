@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Auth } from '../services/auth';
 import logo from '../assets/logo_sistema_ancora.svg';
-import MinhaConta from './MinhaConta';
+import MinhaConta from '../components/MinhaConta';
 
 const links = [
     { to: '/admin', rotulo: 'Painel', exato: true },

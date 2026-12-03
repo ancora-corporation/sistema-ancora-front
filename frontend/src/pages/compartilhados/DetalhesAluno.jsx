@@ -3,7 +3,7 @@
 import { useParams } from 'react-router-dom';
 import { useApiResource } from '../../hooks/useApiResource';
 import { Auth } from '../../services/auth';
-import { parseDateOnly } from '../../services/dateOnly';
+import { parseDateOnly } from '../../utils/dateOnly';
 import AuditoriaAcademica from './AuditoriaAcademica';
 
 const HISTORICO_VAZIO = { notas: [], frequencia_por_turma: [], resumo: {} };

@@ -4,8 +4,8 @@ import { Auth } from '../../services/auth';
 import iconeAncora from '../../assets/icone-sistema.png';
 import { apiRequest } from '../../services/api';
 import { useApiResource } from '../../hooks/useApiResource';
-import { parseDateOnly } from '../../services/dateOnly';
-import { exibirTurmaComTurno } from '../../services/formatters';
+import { parseDateOnly } from '../../utils/dateOnly';
+import { exibirTurmaComTurno } from '../../utils/formatters';
 
 /*
  * Arquivo: IntervencoesS.jsx

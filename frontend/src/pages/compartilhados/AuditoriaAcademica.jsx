@@ -1,5 +1,5 @@
 import { useApiResource } from '../../hooks/useApiResource';
-import { parseDateOnly } from '../../services/dateOnly';
+import { parseDateOnly } from '../../utils/dateOnly';
 
 const operacoes = { insercao: 'Incluiu', alteracao: 'Alterou', exclusao: 'Removeu' };
 const situacoes = { presente: 'Presente', ausente: 'Ausente', falta_justificada: 'Falta justificada' };

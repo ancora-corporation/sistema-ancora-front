@@ -29,7 +29,7 @@ import PainelProfessor from './pages/professor/PainelProfessor';
 import RotaProtegida from './components/RotaProtegida';
 
 // Importa o layout (menu superior) da área do administrador.
-import AdminLayout from './components/AdminLayout';
+import AdminLayout from './layouts/AdminLayout';
 
 export default function App() {
   return (
