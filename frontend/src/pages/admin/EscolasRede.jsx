@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 
 export default function EscolasRede() {
   const { escolaId } = useParams();

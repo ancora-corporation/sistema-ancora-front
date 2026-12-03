@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 
 export default function Ocorrencias() {
   const { data: alertas, loading, error, refresh } = useApiResource('/alerts', 'alertas');

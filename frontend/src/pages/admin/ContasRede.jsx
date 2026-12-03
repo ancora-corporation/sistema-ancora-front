@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { apiRequest } from '../../services/api';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 import { Auth } from '../../services/auth';
 
 const PERFIL = { social: 'Assistência social', director: 'Direção', admin: 'Administrador', teacher: 'Professor' };

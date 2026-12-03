@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMemo } from 'react';
 import { Auth } from '../../services/auth';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 
 const NIVEIS_ACESSO = {
   1: { rotulo: 'Nível 1 - Assistência social', classe: 'text-bg-info' },

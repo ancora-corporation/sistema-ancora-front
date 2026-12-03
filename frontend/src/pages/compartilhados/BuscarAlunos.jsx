@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Auth } from '../../services/auth';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 import iconeAncora from '../../assets/icone-sistema.png';
 
 /*

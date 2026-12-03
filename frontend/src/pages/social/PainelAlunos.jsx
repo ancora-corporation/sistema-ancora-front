@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Auth } from '../../services/auth';
 import iconeAncora from '../../assets/icone-sistema.png';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 import { exibirTurmaComTurno } from '../../services/formatters';
 import MinhaConta from '../../components/MinhaConta';
 

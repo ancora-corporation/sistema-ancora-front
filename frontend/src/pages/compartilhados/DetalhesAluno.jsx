@@ -1,7 +1,7 @@
 // Importa o hook que permite ler parâmetros da URL.
 // Exemplo de URL: /alunos/123
 import { useParams } from 'react-router-dom';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 import { Auth } from '../../services/auth';
 import { parseDateOnly } from '../../services/dateOnly';
 import AuditoriaAcademica from './AuditoriaAcademica';

@@ -1,4 +1,4 @@
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 import { parseDateOnly } from '../../services/dateOnly';
 
 const operacoes = { insercao: 'Incluiu', alteracao: 'Alterou', exclusao: 'Removeu' };

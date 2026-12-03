@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from 'react-router-dom';
 import { Auth } from '../../services/auth';
 import { apiRequest } from '../../services/api';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 import { exibirTurno } from '../../services/formatters';
 
 const bairrosRecifeExemplo = ['Água Fria', 'Afogados', 'Bairro do Recife', 'Boa Viagem', 'Boa Vista', 'Casa Amarela', 'Ibura', 'Pina', 'Santo Amaro', 'Várzea'];

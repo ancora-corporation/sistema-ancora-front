@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import CartaoIndicador from '../../components/CartaoIndicador';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 
 function escaparHtml(valor) {
   return String(valor ?? '—').replace(/[&<>"']/g, (caractere) => ({

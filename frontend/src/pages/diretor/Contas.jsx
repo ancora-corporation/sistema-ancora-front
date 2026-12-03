@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 
 const PERFIS = { social: 'Assistência social', teacher: 'Professor' };
 const cadastroVazio = { nome: '', email: '', senha: '', role: 'teacher', lotacoes: [{ turmaId: '', disciplina: '' }] };

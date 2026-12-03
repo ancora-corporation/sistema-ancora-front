@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Auth } from '../../services/auth';
-import { useApiResource } from '../../services/useApiResource';
+import { useApiResource } from '../../hooks/useApiResource';
 import MinhaConta from '../../components/MinhaConta';
 
 function escaparHtml(valor) {
