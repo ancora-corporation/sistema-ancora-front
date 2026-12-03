@@ -307,4 +307,6 @@ Informações como bairro e renda familiar exigem controle de acesso adequado e 
 - Matheus Vinicius — 01818816
 - Maria Eduarda — 01810744
 - Gabriel Cristovão dos Santos Silva — 01814013
+- Maria Eduarda Rodrigues Paz — 01810744
+- Gabriel Cristovão — 01814013
 - Enio Rodrigo — 01813851
