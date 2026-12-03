@@ -38,7 +38,7 @@ services:
       timeout: 5s
       retries: 5
   ml:
-    build: ./ml-service
+    build: ../ml-service
     environment:
       ML_HOST: 0.0.0.0
       ML_PORT: 8000
