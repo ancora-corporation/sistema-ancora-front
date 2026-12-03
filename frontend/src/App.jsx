@@ -9,7 +9,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 
 import Login from './pages/Login';
-import Dashboard from './pages/dashboard';
+import Dashboard from './pages/Dashboard';
 import DetalhesAluno from './pages/compartilhados/DetalhesAluno';
 import PainelEscola from './pages/diretor/PainelEscola';
 import Alunos from './pages/compartilhados/Alunos';
